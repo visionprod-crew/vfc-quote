@@ -102,6 +102,11 @@ function saveTokens_(list) {
 // ---------- 웹앱: 기기 등록 / 해제 / 테스트 ----------
 
 function doPost(e) {
+  try { return handlePost_(e); }
+  catch (err) { return json_({ ok: false, error: String((err && err.message) || err) }); }
+}
+
+function handlePost_(e) {
   var req;
   try { req = JSON.parse(e.postData.contents); } catch (x) { return json_({ ok: false, error: 'bad_request' }); }
   if (!canReadForm_(req.accessToken)) return json_({ ok: false, error: 'unauthorized' });
