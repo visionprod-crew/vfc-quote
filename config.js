@@ -5,5 +5,5 @@ window.VFC_CONFIG = {
 
   // 구글 클라우드 콘솔에서 발급한 OAuth 클라이언트 ID (README.md 2단계 참고)
   // 예: "1234567890-abcdefg.apps.googleusercontent.com"
-  GOOGLE_CLIENT_ID: "여기에_클라이언트_ID_입력"
+  GOOGLE_CLIENT_ID: "606603773110-r7ivk3dclmaejdfrmj1lqbb7bb794di7.apps.googleusercontent.com"
 };
