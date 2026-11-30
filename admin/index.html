@@ -2,13 +2,22 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>견적 문의 관리 | 비전필름크루</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <script src="../config.js"></script>
-<script src="https://accounts.google.com/gsi/client" async defer></script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="theme-color" content="#232323">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="VFC 견적">
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
 <style>
 :root{--bg:#2B2B2B;--bg-2:#232323;--bg-3:#333;--ink:#F2F1EE;--mute:#A9A8A6;--line:rgba(255,255,255,.12);--or:#EA6D24;--or-2:#FF8A45;--ok:#5FB98A;--info:#6FA8DC;--warn:#E3B341}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -100,6 +109,13 @@ dl.qa dt{font-size:13px;color:var(--mute)}
 dl.qa dd{white-space:pre-wrap;color:var(--ink)}
 dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);text-underline-offset:3px}
 .back{display:none}
+.hdr{padding-top:env(safe-area-inset-top)}
+.btn-ic{min-height:36px;padding:0 14px;font-size:13px}
+.btn-ic .dot{width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.btn-ic.on .dot{background:var(--ok)}
+.notice{margin-top:16px;padding:14px 16px;border-radius:8px;background:var(--bg-2);border:1px solid var(--line);font-size:14px;color:#cfcecb;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.notice b{color:#fff}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;max-width:calc(100% - 32px);padding:14px 18px;border-radius:10px;background:#fff;color:#1E1E1E;font-size:14px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 
 @media (max-width:760px){
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -119,7 +135,8 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
     <div class="hdr-l"><img src="../assets/vision.svg" alt="VISION"><span>견적 문의 관리</span></div>
     <div class="hdr-r">
       <span id="who"></span>
-      <button class="btn" id="btnLogout" type="button" hidden>로그아웃</button>
+      <button class="btn btn-ic" id="btnNotify" type="button" hidden><span class="dot"></span><span id="notifyLabel">알림 켜기</span></button>
+      <button class="btn btn-ic" id="btnLogout" type="button" hidden>로그아웃</button>
     </div>
   </div>
 </header>
@@ -146,6 +163,8 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
       <button class="btn btn-or" id="btnReload" type="button">새로고침</button>
     </div>
   </div>
+
+  <div class="notice" id="notifyNotice" hidden></div>
 
   <div class="stats">
     <div class="stat"><b id="sTotal">0</b><span>전체 문의</span></div>
@@ -179,6 +198,7 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
   </div>
 </section>
 
+<div class="toast" id="toast" role="status" hidden></div>
 <script>
 (function () {
   "use strict";
@@ -211,7 +231,7 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
   ];
 
   var $ = function (id) { return document.getElementById(id); };
-  var token = null, tokenClient = null;
+  var token = null;
   var questions = [];   // [{id, title}]
   var rows = [];        // 가공한 응답
   var selected = null;
@@ -270,50 +290,87 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
   // ---------- 로그인 ----------
   function showLoginMsg(t) { var m = $("loginMsg"); m.textContent = t; m.hidden = !t; }
 
+  // 구글 로그인: 페이지 이동 방식 (홈 화면 앱에서도 팝업 없이 동작)
+  var ADMIN_URL = location.origin + location.pathname;
+  var pendingSelect = null;
+
+  function saveToken(t, expSec) {
+    token = t;
+    try { localStorage.setItem("vfcq:tok", JSON.stringify({ t: t, exp: Date.now() + (expSec - 60) * 1000 })); } catch (e) {}
+  }
+  function clearToken() {
+    token = null;
+    try { localStorage.removeItem("vfcq:tok"); } catch (e) {}
+  }
+  function readHashSelect() {
+    var m = location.hash.match(/[#&]r=([^&]+)/);
+    return m ? decodeURIComponent(m[1]) : null;
+  }
+
   function initAuth() {
+    pendingSelect = readHashSelect();
     if (DEMO) return;
     if (!CLIENT_ID || /여기에/.test(CLIENT_ID)) {
       showLoginMsg("아직 구글 클라이언트 ID가 설정되지 않았습니다. 저장소의 config.js에 GOOGLE_CLIENT_ID를 입력해 주세요. (README 2단계)");
       $("btnLogin").disabled = true;
       return;
     }
-    if (!(window.google && google.accounts && google.accounts.oauth2)) {
-      setTimeout(initAuth, 200);
+    // 구글 로그인에서 돌아온 경우: 주소의 #access_token 처리
+    var h = location.hash.slice(1);
+    if (/access_token=/.test(h) || /error=/.test(h)) {
+      var q = {};
+      h.split("&").forEach(function (kv) { var i = kv.indexOf("="); if (i > 0) q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+      var st = {};
+      try { st = JSON.parse(q.state || "{}"); } catch (e) {}
+      var expected = null;
+      try { expected = sessionStorage.getItem("vfcq:state") || localStorage.getItem("vfcq:state"); } catch (e) {}
+      history.replaceState(null, "", ADMIN_URL);
+      if (q.error) { showLoginMsg("로그인하지 못했습니다: " + q.error); return; }
+      if (!expected || st.n !== expected) { showLoginMsg("로그인 확인에 실패했습니다. 다시 로그인해 주세요."); return; }
+      saveToken(q.access_token, +q.expires_in || 3600);
+      if (st.r) pendingSelect = st.r;
+      load();
       return;
     }
-    tokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: CLIENT_ID,
-      scope: SCOPES,
-      callback: function (resp) {
-        if (resp.error) { showLoginMsg("로그인하지 못했습니다: " + resp.error); return; }
-        token = resp.access_token;
-        try { sessionStorage.setItem("vfcq:tok", JSON.stringify({ t: token, exp: Date.now() + (resp.expires_in - 60) * 1000 })); } catch (e) {}
-        load();
-      },
-      error_callback: function (err) {
-        if (err && err.type === "popup_closed") return;
-        showLoginMsg("로그인 창을 열지 못했습니다. 팝업 차단을 해제한 뒤 다시 시도해 주세요.");
-      }
-    });
-    // 같은 탭에서 이미 로그인했다면 바로 불러오기
+    // 이미 로그인되어 있으면 바로 불러오기
     try {
-      var saved = JSON.parse(sessionStorage.getItem("vfcq:tok"));
-      if (saved && saved.exp > Date.now()) { token = saved.t; load(); }
+      var saved = JSON.parse(localStorage.getItem("vfcq:tok"));
+      if (saved && saved.exp > Date.now()) { token = saved.t; load(); return; }
     } catch (e) {}
+    // 알림을 눌러 들어왔는데 로그인이 만료된 경우 → 바로 로그인으로
+    if (pendingSelect) startLogin();
+  }
+
+  function startLogin() {
+    var nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    try { sessionStorage.setItem("vfcq:state", nonce); localStorage.setItem("vfcq:state", nonce); } catch (e) {}
+    var params = {
+      client_id: CLIENT_ID,
+      redirect_uri: ADMIN_URL,
+      response_type: "token",
+      scope: SCOPES,
+      include_granted_scopes: "true",
+      state: JSON.stringify({ n: nonce, r: pendingSelect || "" })
+    };
+    var hint = null;
+    try { hint = localStorage.getItem("vfcq:hint"); } catch (e) {}
+    if (hint) params.login_hint = hint;
+    location.href = "https://accounts.google.com/o/oauth2/v2/auth?" + Object.keys(params).map(function (k) {
+      return k + "=" + encodeURIComponent(params[k]);
+    }).join("&");
   }
 
   $("btnLogin").addEventListener("click", function () {
     showLoginMsg("");
     if (DEMO) { load(); return; }
-    if (tokenClient) tokenClient.requestAccessToken({ prompt: token ? "" : "select_account" });
+    startLogin();
   });
 
   $("btnLogout").addEventListener("click", function () {
-    if (token && window.google && google.accounts) google.accounts.oauth2.revoke(token, function () {});
-    token = null;
-    try { sessionStorage.removeItem("vfcq:tok"); } catch (e) {}
+    if (token) fetch("https://oauth2.googleapis.com/revoke?token=" + encodeURIComponent(token), { method: "POST" }).catch(function () {});
+    clearToken();
     $("viewDash").hidden = true; $("viewLogin").hidden = false;
-    $("btnLogout").hidden = true; $("who").textContent = "";
+    $("btnLogout").hidden = true; $("btnNotify").hidden = true; $("who").textContent = "";
   });
 
   // ---------- API ----------
@@ -349,11 +406,17 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
       $("loadedAt").textContent = "마지막 불러온 시각 " + fmtDT(new Date().toISOString()) + (DEMO ? " · 예시 데이터" : "");
       $("viewLogin").hidden = true; $("viewDash").hidden = false; $("btnLogout").hidden = DEMO;
       $("who").textContent = DEMO ? "예시 화면" : "";
+      if (pendingSelect && rows.some(function (r) { return r.id === pendingSelect; })) {
+        selected = pendingSelect;
+        $("main").classList.add("has-sel");
+      }
+      pendingSelect = null;
+      if (!DEMO && location.hash) history.replaceState(null, "", ADMIN_URL);
       render();
+      if (!DEMO) initNotify();
     }).catch(function (e) {
       if (e.code === 401) {
-        token = null;
-        try { sessionStorage.removeItem("vfcq:tok"); } catch (x) {}
+        clearToken();
         $("viewDash").hidden = true; $("viewLogin").hidden = false;
         showLoginMsg("로그인이 만료되었습니다. 다시 로그인해 주세요.");
       } else if (e.code === 403) {
@@ -577,6 +640,161 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
     ];
     return [form, res];
   }
+
+  // ---------- 푸시 알림 ----------
+  var messaging = null, swReg = null;
+  function isIOS() { return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+  function isStandalone() { return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true; }
+  function pushSupported() { return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && window.firebase; }
+  function savedFcm() { try { return localStorage.getItem("vfcq:fcm"); } catch (e) { return null; } }
+  function deviceName() {
+    var ua = navigator.userAgent;
+    var d = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : "기기";
+    return d + (isStandalone() ? " 앱" : " 브라우저");
+  }
+
+  var toastTimer = null;
+  function toast(t) {
+    var el2 = $("toast"); el2.textContent = t; el2.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { el2.hidden = true; }, 4000);
+  }
+
+  function showNotice(text, actions) {
+    var n = $("notifyNotice");
+    n.textContent = "";
+    n.appendChild(el("span", { text: text }));
+    if (actions && actions.length) {
+      n.appendChild(el("span", { style: "display:flex;gap:8px;flex-wrap:wrap" }, actions.map(function (a) {
+        return el("button", { type: "button", class: "btn btn-ic" + (a.primary ? " btn-or" : ""), onclick: a.fn }, [a.label]);
+      })));
+    }
+    n.hidden = false;
+  }
+  function hideNotice() { $("notifyNotice").hidden = true; }
+
+  function setNotifyUI() {
+    var btn = $("btnNotify");
+    var on = !!savedFcm() && window.Notification && Notification.permission === "granted";
+    btn.classList.toggle("on", on);
+    $("notifyLabel").textContent = on ? "알림 켜짐" : "알림 켜기";
+    btn.hidden = false;
+    hideNotice();
+    if (isIOS() && !isStandalone()) {
+      btn.hidden = true;
+      showNotice("아이폰에서 알림을 받으려면 사파리에서 공유 버튼 → '홈 화면에 추가'로 앱을 설치한 뒤, 설치된 앱에서 알림을 켜 주세요.");
+      return;
+    }
+    if (!pushSupported()) { btn.hidden = true; showNotice("이 브라우저에서는 푸시 알림을 받을 수 없습니다."); return; }
+    if (Notification.permission === "denied") {
+      showNotice("이 기기에서 알림이 차단되어 있습니다. 기기 설정 → 알림에서 VFC 견적 앱(또는 브라우저)의 알림을 허용해 주세요.");
+    }
+  }
+
+  function ensureMessaging() {
+    if (messaging && swReg) return Promise.resolve(messaging);
+    if (!firebase.apps.length) firebase.initializeApp(CFG.FIREBASE);
+    messaging = firebase.messaging();
+    return navigator.serviceWorker.register("firebase-messaging-sw.js", { scope: "./" }).then(function (reg) {
+      swReg = reg;
+      messaging.onMessage(function (payload) {
+        var n = payload.notification || {};
+        toast((n.title || "새 알림") + (n.body ? " — " + n.body : ""));
+        if (token) load();
+      });
+      return navigator.serviceWorker.ready;
+    }).then(function () { return messaging; });
+  }
+
+  function notifyPost(body) {
+    if (!CFG.NOTIFY_ENDPOINT) return Promise.reject(new Error("알림 서버 주소가 설정되지 않았습니다."));
+    body.accessToken = token;
+    return fetch(CFG.NOTIFY_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) {
+        var e = new Error(j.error === "unauthorized" ? "로그인이 만료되었습니다. 다시 로그인해 주세요." : (j.error || "요청 실패"));
+        throw e;
+      }
+      return j;
+    });
+  }
+
+  function enableNotify() {
+    // 아이폰은 버튼을 누른 순간에 바로 권한을 요청해야 합니다.
+    var perm = Notification.permission === "granted" ? Promise.resolve("granted") : Notification.requestPermission();
+    $("btnNotify").disabled = true;
+    Promise.resolve(perm).then(function (p) {
+      if (p !== "granted") throw new Error("알림 권한이 허용되지 않았습니다.");
+      return ensureMessaging();
+    }).then(function () {
+      return messaging.getToken({ vapidKey: CFG.VAPID_KEY, serviceWorkerRegistration: swReg });
+    }).then(function (fcm) {
+      if (!fcm) throw new Error("알림 토큰을 받지 못했습니다.");
+      return notifyPost({ action: "register", fcmToken: fcm, device: deviceName() }).then(function () {
+        try { localStorage.setItem("vfcq:fcm", fcm); } catch (e) {}
+        setNotifyUI();
+        toast("이 기기에서 새 문의 알림을 받습니다.");
+      });
+    }).catch(function (e) {
+      setNotifyUI();
+      toast("알림을 켜지 못했습니다: " + e.message);
+    }).then(function () { $("btnNotify").disabled = false; });
+  }
+
+  function disableNotify() {
+    var fcm = savedFcm();
+    try { localStorage.removeItem("vfcq:fcm"); } catch (e) {}
+    ensureMessaging().then(function () { return messaging.deleteToken(); }).catch(function () {});
+    if (fcm) notifyPost({ action: "unregister", fcmToken: fcm }).catch(function () {});
+    setNotifyUI();
+    toast("이 기기의 알림을 껐습니다.");
+  }
+
+  function sendTest() {
+    notifyPost({ action: "test" }).then(function (r) {
+      toast("테스트 알림을 보냈습니다. (등록된 기기 " + r.sent + "/" + r.total + "대)");
+    }).catch(function (e) { toast("테스트 실패: " + e.message); });
+  }
+
+  $("btnNotify").addEventListener("click", function () {
+    var on = !!savedFcm() && Notification.permission === "granted";
+    if (!on) { enableNotify(); return; }
+    showNotice("이 기기에서 새 문의 알림을 받고 있습니다.", [
+      { label: "테스트 알림 보내기", primary: true, fn: sendTest },
+      { label: "이 기기 알림 끄기", fn: disableNotify },
+      { label: "닫기", fn: hideNotice }
+    ]);
+  });
+
+  var notifyInited = false;
+  function initNotify() {
+    if (notifyInited) return;
+    notifyInited = true;
+    setNotifyUI();
+    // 이미 알림을 켠 기기: 앱이 열려 있을 때 들어온 알림도 표시하고, 토큰이 바뀌었으면 다시 등록
+    if (savedFcm() && pushSupported() && Notification.permission === "granted") {
+      ensureMessaging().then(function () {
+        return messaging.getToken({ vapidKey: CFG.VAPID_KEY, serviceWorkerRegistration: swReg });
+      }).then(function (fcm) {
+        if (fcm && fcm !== savedFcm()) {
+          return notifyPost({ action: "register", fcmToken: fcm, device: deviceName() }).then(function () {
+            try { localStorage.setItem("vfcq:fcm", fcm); } catch (e) {}
+          });
+        }
+      }).catch(function () {});
+    }
+  }
+
+  // 알림을 눌러 앱이 이미 열려 있는 상태로 돌아온 경우
+  window.addEventListener("hashchange", function () {
+    var r = readHashSelect();
+    if (r && rows.length) {
+      history.replaceState(null, "", ADMIN_URL);
+      if (token) { pendingSelect = r; load(); }
+    }
+  });
 
   initAuth();
 })();
