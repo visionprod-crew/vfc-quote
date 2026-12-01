@@ -50,7 +50,7 @@ function onFormSubmitNotify(e) {
 function pickFields_(response) {
   var rules = [
     ['role', /구분/], ['org', /기업|단체/], ['name', /성함|이름/], ['phone', /연락처|전화/],
-    ['date', /일시|날짜/], ['option', /옵션/]
+    ['date', /일시|날짜/], ['option', /중계 옵션|희망 서비스|옵션/]
   ];
   var out = {};
   response.getItemResponses().forEach(function (ir) {

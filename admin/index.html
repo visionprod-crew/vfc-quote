@@ -241,7 +241,7 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
     ["date", /일시|날짜/],
     ["time", /시간/],
     ["place", /장소|주소/],
-    ["option", /중계 옵션|옵션/],
+    ["option", /중계 옵션|희망 서비스|옵션/],
     ["lan", /lan|랜/i]
   ];
 
@@ -627,7 +627,7 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
       n === null ? null : el("div", { class: "dday" + (n < 0 ? " past" : ""), style: "font-size:30px", text: ddayText(n) })
     ]));
 
-    var subject = r.form === "wedding" ? "[비전필름크루] 시네마틱 웨딩 중계 견적 안내" : "[비전필름크루] " + (r.f.org || "") + " 중계 견적 안내";
+    var subject = r.form === "wedding" ? "[비전필름크루] 시네마틱 웨딩 중계 견적 안내" : r.form === "worship" ? "[비전필름크루] " + (r.f.org || "") + " 예배 중계 견적 안내" : "[비전필름크루] " + (r.f.org || "") + " 중계 견적 안내";
     box.appendChild(el("div", { class: "d-actions" }, [
       r.f.phone ? el("a", { class: "btn btn-or", href: telHref(r.f.phone) }, ["전화하기"]) : null,
       r.f.phone ? el("a", { class: "btn", href: "sms:" + String(r.f.phone).replace(/[^\d+]/g, "") }, ["문자"]) : null,
@@ -699,6 +699,11 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
         return { responseId: x[0], lastSubmittedTime: x[1], answers: a };
       });
       return [form, res];
+    }
+    if (key === "worship") {
+      return make("예배 · 집회 라이브 중계 견적 문의 (예시)",
+        ["신청자 구분", "교회 및 단체명", "신청자 성함", "신청자 연락처", "신청자 이메일", "예배 / 집회 명", "예배 / 집회 일시", "예배 / 집회 시간", "예배 / 집회 장소 (교회명 및 상세 주소)", "중계 횟수", "예상 참석 인원", "희망 서비스", "카메라 구성", "자막 송출 옵션", "송출 채널 (유튜브 채널 보유 여부)", "예배 / 집회 현장 Lan Port (유선 인터넷 랜선 포트) 유무", "예배 / 집회 순서와 요청 사항에 대해 간략한 설명 부탁드립니다", "기타 문의 사항"],
+        [["vdemo1", ago(2), ["교회 방송 · 미디어팀", "예시교회", "이예시", "010-0000-0021", "worship1@example.com", "청년부 연합 집회", d(20), "오후 7시 ~ 오후 9시 30분", "서울 (예시 주소)", "1회 (단일 예배 / 집회)", "300 ~ 500명", "중계 + 실황 촬영 동시 진행", "2 Cam", "듀얼 자막 (현장 스크린 + 온라인 하단 자막)", "교회 / 단체 유튜브 채널이 있습니다", "현장에 유선 인터넷 포트가 준비되어 있습니다.", "찬양 6곡, 설교, 특송 (예시 데이터)", ""]]]);
     }
     if (key === "wedding") {
       return make("시네마틱 온라인 웨딩 방송 중계 문의 (예시)",

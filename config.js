@@ -7,7 +7,8 @@ window.VFC_CONFIG = {
   // 관리자 페이지에서 섹션별로 보여 줄 신청서 (id = 폼 편집 주소의 ID)
   FORMS: [
     { key: "corporate", label: "기업 방송 스트림", id: "1zRnjpBkyADB8t80ky8BpuN-qeMaihB9PJYXJ4O6X-Tk", eventWord: "행사" },
-    { key: "wedding", label: "웨딩 중계 스트림", id: "1E9fmEaJftd36rpm9CcT2XLcu876nFqzyfEC3gj5C70Y", eventWord: "예식" }
+    { key: "wedding", label: "웨딩 중계 스트림", id: "1E9fmEaJftd36rpm9CcT2XLcu876nFqzyfEC3gj5C70Y", eventWord: "예식" },
+    { key: "worship", label: "예배 중계 스트림", id: "1zx324MDB2OpZ5vCafkJplJxVyf_rQhS4MJGuuBUADAE", eventWord: "예배" }
   ],
 
   // 구글 로그인 (구글 클라우드 vfc-quote 프로젝트의 OAuth 웹 클라이언트)
