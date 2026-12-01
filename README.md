@@ -4,11 +4,15 @@
 
 | 용도 | 주소 |
 |---|---|
-| 신청 링크 (고객에게 보내는 주소) | https://visionprod-crew.github.io/vfc-quote/ |
+| 신청 링크 (서비스 선택 화면) | https://visionprod-crew.github.io/vfc-quote/ |
+| 기업 방송 스트림 상세페이지 | https://visionprod-crew.github.io/vfc-quote/corporate/ |
+| 시네마틱 웨딩 중계 상세페이지 | https://visionprod-crew.github.io/vfc-quote/wedding/ |
 | 관리자 페이지 | https://visionprod-crew.github.io/vfc-quote/admin/ |
 | 관리자 화면 미리보기 (예시 데이터) | https://visionprod-crew.github.io/vfc-quote/admin/?demo |
 
-- 신청 링크는 잠깐 안내 화면을 보여 준 뒤 구글 폼으로 넘어갑니다. 응답은 구글 폼에 그대로 저장됩니다.
+- 신청 링크에서 서비스를 고르면 상세페이지가 열리고, 상단·하단의 **견적 문의하기** 버튼이 각 구글 폼으로 연결됩니다.
+- 관리자 페이지는 기업 / 웨딩 탭으로 나뉘어 각 폼의 응답을 보여 줍니다. (폼 목록: `config.js`의 `FORMS`)
+- 웨딩 상세페이지의 사진은 AI로 생성한 연출 이미지입니다. 실제 촬영본이 생기면 `assets/wedding/`의 파일을 교체하세요.
 - 관리자 페이지는 **폼을 관리하는 구글 계정으로 로그인해야만** 응답을 불러옵니다. 저장소와 페이지에는 신청 내용이 전혀 저장되지 않으므로 저장소가 공개여도 안전합니다.
 - 상태(새 문의/연락함/견적 발송/진행 확정/보류)와 메모는 사용하는 브라우저에만 저장됩니다.
 

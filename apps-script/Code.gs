@@ -9,7 +9,12 @@
  * 처음 설정: 웹앱으로 배포한 뒤 배포 주소에 ?setup=1 을 붙여 한 번 열면 제출 트리거가 만들어집니다.
  */
 
-var FORM_ID = '1zRnjpBkyADB8t80ky8BpuN-qeMaihB9PJYXJ4O6X-Tk';
+var FORM_ID = '1zRnjpBkyADB8t80ky8BpuN-qeMaihB9PJYXJ4O6X-Tk'; // 기업 행사 (기기 등록 권한 확인에도 사용)
+var WEDDING_FORM_ID = '1E9fmEaJftd36rpm9CcT2XLcu876nFqzyfEC3gj5C70Y'; // 시네마틱 웨딩
+var NOTIFY_FORMS = [
+  { key: 'corporate', id: FORM_ID },
+  { key: 'wedding', id: WEDDING_FORM_ID }
+];
 var FIREBASE_PROJECT_ID = 'vfc-quote';
 var ADMIN_URL = 'https://visionprod-crew.github.io/vfc-quote/admin/';
 var ICON_URL = 'https://visionprod-crew.github.io/vfc-quote/admin/icons/icon-192.png';
@@ -18,20 +23,28 @@ var TOKENS_KEY = 'FCM_TOKENS';
 // ---------- 폼 제출 → 푸시 ----------
 
 function onFormSubmitNotify(e) {
-  var response = e && e.response ? e.response : FormApp.openById(FORM_ID).getResponses().pop();
+  var formId = (e && e.source && e.source.getId) ? e.source.getId() : FORM_ID;
+  var key = formId === WEDDING_FORM_ID ? 'wedding' : 'corporate';
+  var response = e && e.response ? e.response : FormApp.openById(formId).getResponses().pop();
   var f = pickFields_(response);
-  var title = '새 견적 문의 · ' + (f.org || '기업명 없음');
-  var parts = [];
-  if (f.date) parts.push('행사 ' + f.date);
+  var title, parts = [];
+  if (key === 'wedding') {
+    title = '새 웨딩 중계 문의 · ' + (f.name || '이름 없음') + (f.role ? ' (' + String(f.role).split('/')[0].trim() + ')' : '');
+    if (f.date) parts.push('예식 ' + f.date);
+  } else {
+    title = '새 기업 중계 문의 · ' + (f.org || '기업명 없음');
+    if (f.date) parts.push('행사 ' + f.date);
+    if (f.name) parts.push(f.name);
+  }
   if (f.option) parts.push(shortOption_(f.option));
-  if (f.name) parts.push(f.name + (f.phone ? ' ' + f.phone : ''));
+  if (f.phone) parts.push(f.phone);
   var body = parts.join(' · ') || '관리자 앱에서 내용을 확인하세요.';
-  sendToAll_(title, body, response.getId());
+  sendToAll_(title, body, response.getId(), key);
 }
 
 function pickFields_(response) {
   var rules = [
-    ['org', /기업|단체/], ['name', /성함|이름/], ['phone', /연락처|전화/],
+    ['role', /구분/], ['org', /기업|단체/], ['name', /성함|이름/], ['phone', /연락처|전화/],
     ['date', /일시|날짜/], ['option', /옵션/]
   ];
   var out = {};
@@ -52,10 +65,10 @@ function shortOption_(s) {
 
 // ---------- FCM 발송 ----------
 
-function sendToAll_(title, body, responseId) {
+function sendToAll_(title, body, responseId, formKey) {
   var tokens = getTokens_();
   if (!tokens.length) return { sent: 0, total: 0 };
-  var link = ADMIN_URL + (responseId ? '#r=' + encodeURIComponent(responseId) : '');
+  var link = ADMIN_URL + (responseId ? '#f=' + (formKey || 'corporate') + '&r=' + encodeURIComponent(responseId) : '');
   var keep = [], sent = 0;
   tokens.forEach(function (t) {
     var res = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + FIREBASE_PROJECT_ID + '/messages:send', {
@@ -161,10 +174,16 @@ function doGet(e) {
 }
 
 function setup() {
-  var form = FormApp.openById(FORM_ID);
-  var exists = ScriptApp.getProjectTriggers().some(function (t) {
-    return t.getHandlerFunction() === 'onFormSubmitNotify';
+  var triggers = ScriptApp.getProjectTriggers();
+  var made = [];
+  NOTIFY_FORMS.forEach(function (f) {
+    var exists = triggers.some(function (t) {
+      return t.getHandlerFunction() === 'onFormSubmitNotify' && t.getTriggerSourceId() === f.id;
+    });
+    if (!exists) {
+      ScriptApp.newTrigger('onFormSubmitNotify').forForm(FormApp.openById(f.id)).onFormSubmit().create();
+      made.push(f.key === 'wedding' ? '웨딩' : '기업 행사');
+    }
   });
-  if (!exists) ScriptApp.newTrigger('onFormSubmitNotify').forForm(form).onFormSubmit().create();
-  return exists ? '알림 트리거가 이미 설정되어 있습니다.' : '알림 트리거를 만들었습니다. 이제 새 신청이 들어오면 알림이 발송됩니다.';
+  return made.length ? '알림 트리거를 만들었습니다: ' + made.join(', ') + '. 이제 새 신청이 들어오면 알림이 발송됩니다.' : '알림 트리거가 이미 모두 설정되어 있습니다.';
 }

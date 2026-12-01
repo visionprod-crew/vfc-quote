@@ -2,58 +2,61 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>견적 문의 | 비전필름크루</title>
-<meta name="description" content="기업 포럼·발표회·세미나·지자체 행사 라이브 중계 견적 문의">
-<meta property="og:title" content="기업 포럼 및 발표회 중계 견적 문의 | 비전필름크루">
-<meta property="og:description" content="행사 일정과 장소를 알려 주시면 맞춤 견적과 운영안을 보내 드립니다.">
+<meta name="description" content="기업 행사·세미나 라이브 중계, 시네마틱 웨딩 중계 견적 문의">
+<meta property="og:title" content="라이브 중계 견적 문의 | 비전필름크루">
+<meta property="og:description" content="기업 방송 스트림 서비스와 시네마틱 웨딩 중계 스트림 서비스 중 원하는 서비스를 선택해 주세요.">
+<meta property="og:image" content="https://visionprod-crew.github.io/vfc-quote/assets/wedding/hero.jpg">
+<meta name="theme-color" content="#232323">
+<link rel="icon" type="image/png" href="admin/icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
-<script src="config.js"></script>
-<style>
-:root{--bg:#2B2B2B;--bg-2:#232323;--ink:#F2F1EE;--mute:#A9A8A6;--line:rgba(255,255,255,.12);--or:#EA6D24;--or-2:#FF8A45}
-*{box-sizing:border-box;margin:0;padding:0}
-body{min-height:100vh;min-height:100svh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans KR",system-ui,sans-serif;word-break:keep-all;padding:32px 24px}
-main{width:100%;max-width:560px}
-.logo{height:26px;display:block}
-.label{display:flex;align-items:center;gap:12px;margin-top:56px;color:var(--or);font-size:13px;font-weight:600;letter-spacing:.2em}
-.label::before{content:"";width:36px;height:1px;background:var(--or)}
-h1{margin-top:18px;font-family:"Do Hyeon",sans-serif;font-weight:400;font-size:clamp(34px,7vw,48px);line-height:1.25;color:#fff}
-h1 em{font-style:normal;color:var(--or)}
-p{margin-top:16px;color:#cfcecb;font-size:16px;line-height:1.8}
-.btn{display:inline-flex;align-items:center;gap:10px;margin-top:36px;height:56px;padding:0 30px;border-radius:99px;background:var(--or);color:#fff;font-weight:600;font-size:16px;text-decoration:none;transition:background .2s}
-.btn:hover{background:var(--or-2)}
-.btn:focus-visible{outline:2px solid #fff;outline-offset:3px}
-.note{margin-top:20px;font-size:14px;color:var(--mute)}
-.contact{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);font-size:14px;color:var(--mute);line-height:1.9}
-.contact a{color:var(--ink);text-decoration:none}
-</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-<main>
-<img class="logo" src="assets/vision.svg" alt="VISION">
-<div class="label">REQUEST A QUOTE</div>
-<h1>기업 포럼 및 발표회<br><em>중계 견적 문의</em></h1>
-<p>행사 일정과 장소, 중계 옵션을 남겨 주시면 확인 후 맞춤 견적과 운영안을 보내 드립니다.</p>
-<a class="btn" id="go" href="#">견적 문의서 작성하기 →</a>
-<div class="note" id="note">잠시 후 신청서로 이동합니다.</div>
-<div class="contact">
-담당 김찬혁 감독<br>
-<a href="tel:01094799291">010-9479-9291</a> · <a href="mailto:calico285@gmail.com">calico285@gmail.com</a>
-</div>
+<header class="top">
+  <div class="wrap">
+    <div class="left"><img class="logo" src="assets/vision.svg" alt="VISION"></div>
+    <a class="btn btn-ghost" href="tel:01094799291" style="min-height:36px;padding:0 16px;font-size:14px">전화 문의</a>
+  </div>
+</header>
+
+<main class="wrap" style="padding-top:64px;padding-bottom:80px">
+  <div class="eyebrow">REQUEST A QUOTE</div>
+  <h1 class="kr-h" style="margin-top:20px;font-size:clamp(36px,7vw,54px);color:#fff">어떤 중계가 필요하신가요?</h1>
+  <p class="lead" style="max-width:560px">서비스를 선택하면 구성과 진행 방식을 자세히 볼 수 있습니다. 상세 안내 아래에서 바로 견적을 문의하실 수 있어요.</p>
+
+  <div class="choices">
+    <a class="choice" href="corporate/">
+      <img src="assets/corporate/hero.jpg" alt="">
+      <div class="in">
+        <div class="k">BUSINESS LIVE</div>
+        <h2 class="kr-h">기업 방송 스트림 서비스</h2>
+        <p>기업 포럼, 발표회, 세미나, 지자체 행사를 유튜브 라이브로. 발표 PPT 동시 송출과 자막 그래픽까지.</p>
+        <span class="go">자세히 보기</span>
+      </div>
+    </a>
+    <a class="choice" href="wedding/">
+      <img src="assets/wedding/hero.jpg" alt="">
+      <div class="in">
+        <div class="k">CINEMATIC WEDDING</div>
+        <h2 class="kr-h">시네마틱 웨딩 중계 스트림 서비스</h2>
+        <p>예식장에 오지 못한 가족과 지인도 함께하도록. 시네마 카메라 색감과 식순 자막으로 전하는 웨딩 라이브.</p>
+        <span class="go">자세히 보기</span>
+      </div>
+    </a>
+  </div>
+
+  <div class="info" style="margin-top:56px">
+    <div><span>담당</span><span>김찬혁 감독</span></div>
+    <div><span>전화</span><span><a href="tel:01094799291">010-9479-9291</a></span></div>
+    <div><span>이메일</span><span><a href="mailto:calico285@gmail.com">calico285@gmail.com</a></span></div>
+  </div>
+  <div class="foot">
+    <img src="assets/vision.svg" alt="VISION">
+    <div>PRODUCTION &amp; FILM CREW</div>
+  </div>
 </main>
-<script>
-(function () {
-  var id = (window.VFC_CONFIG && window.VFC_CONFIG.FORM_ID) || "";
-  var url = "https://docs.google.com/forms/d/" + id + "/viewform";
-  document.getElementById("go").href = url;
-  // ?stay 가 붙어 있으면 자동 이동하지 않음 (미리보기용)
-  if (location.search.indexOf("stay") === -1) {
-    setTimeout(function () { location.href = url; }, 1200);
-  } else {
-    document.getElementById("note").textContent = "";
-  }
-})();
-</script>
 </body>
 </html>

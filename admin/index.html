@@ -60,6 +60,13 @@ a{color:inherit}
 .top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}
 .top h1{font-size:36px;color:#fff;line-height:1.2}
 .top .sub{color:var(--mute);font-size:14px;margin-top:4px}
+.tabs{margin-top:22px;display:flex;flex-wrap:wrap;gap:8px}
+.tab{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 20px;border-radius:99px;border:1px solid var(--line);background:var(--bg-2);color:#cfcecb;font-size:15px;font-weight:600;cursor:pointer}
+.tab .cnt{min-width:24px;height:22px;padding:0 7px;border-radius:99px;background:var(--bg-3);color:#fff;font-size:12px;display:inline-flex;align-items:center;justify-content:center}
+.tab .cnt.new{background:var(--or)}
+.tab[aria-selected="true"]{border-color:var(--or);color:#fff;background:#2a2420}
+.tab:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.warn{margin-top:14px;padding:12px 14px;border-radius:6px;background:rgba(227,179,65,.1);border:1px solid rgba(227,179,65,.4);font-size:13px;color:#f1dca6}
 .stats{margin-top:24px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .stat{padding:18px 20px;border-right:1px solid var(--line)}
 .stat:last-child{border-right:0}
@@ -164,17 +171,19 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
     </div>
   </div>
 
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="warn" id="formWarn" hidden></div>
   <div class="notice" id="notifyNotice" hidden></div>
 
   <div class="stats">
     <div class="stat"><b id="sTotal">0</b><span>전체 문의</span></div>
     <div class="stat"><b class="or" id="sNew">0</b><span>새 문의 (미확인)</span></div>
-    <div class="stat"><b id="sUpcoming">0</b><span>다가오는 행사</span></div>
+    <div class="stat"><b id="sUpcoming">0</b><span id="sUpcomingLabel">다가오는 행사</span></div>
     <div class="stat"><b id="sDone">0</b><span>진행 확정</span></div>
   </div>
 
   <div class="tools">
-    <input type="search" id="q" placeholder="기업명, 담당자, 연락처, 장소 검색" aria-label="검색">
+    <input type="search" id="q" placeholder="기업명·이름, 연락처, 장소 검색" aria-label="검색">
     <select id="fStatus" aria-label="상태 필터">
       <option value="">모든 상태</option>
       <option value="new">새 문의</option>
@@ -187,7 +196,7 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
       <option value="recv">접수 최신순</option>
       <option value="event">행사일 가까운순</option>
     </select>
-    <label class="chk"><input type="checkbox" id="fHidePast"> 지난 행사 숨기기</label>
+    <label class="chk"><input type="checkbox" id="fHidePast"> 지난 일정 숨기기</label>
   </div>
 
   <div class="main" id="main">
@@ -204,6 +213,11 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
   "use strict";
   var CFG = window.VFC_CONFIG || {};
   var FORM_ID = CFG.FORM_ID;
+  var FORMS = (CFG.FORMS && CFG.FORMS.length) ? CFG.FORMS : [{ key: "corporate", label: "기업 행사", id: FORM_ID, eventWord: "행사" }];
+  var tab = (function () { try { return localStorage.getItem("vfcq:tab"); } catch (e) { return null; } })() || FORMS[0].key;
+  if (!FORMS.some(function (f) { return f.key === tab; })) tab = FORMS[0].key;
+  var formState = {}; // key -> { title, responderUri, questions, error }
+  function cur() { return FORMS.filter(function (f) { return f.key === tab; })[0]; }
   var CLIENT_ID = CFG.GOOGLE_CLIENT_ID;
   var SCOPES = "https://www.googleapis.com/auth/forms.body.readonly https://www.googleapis.com/auth/forms.responses.readonly";
   var API = "https://forms.googleapis.com/v1/forms/";
@@ -219,6 +233,7 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
 
   // 질문 제목에서 핵심 항목을 찾는 규칙 (폼 문구가 조금 바뀌어도 동작하도록 키워드로 찾음)
   var KEYS = [
+    ["role", /신청자 구분|구분/],
     ["org", /기업|단체/],
     ["name", /성함|이름/],
     ["phone", /연락처|전화/],
@@ -232,7 +247,6 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
 
   var $ = function (id) { return document.getElementById(id); };
   var token = null;
-  var questions = [];   // [{id, title}]
   var rows = [];        // 가공한 응답
   var selected = null;
 
@@ -302,6 +316,11 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
     token = null;
     try { localStorage.removeItem("vfcq:tok"); } catch (e) {}
   }
+  var pendingForm = null;
+  function readHashForm() {
+    var m = location.hash.match(/[#&]f=([^&]+)/);
+    return m ? decodeURIComponent(m[1]) : null;
+  }
   function readHashSelect() {
     var m = location.hash.match(/[#&]r=([^&]+)/);
     return m ? decodeURIComponent(m[1]) : null;
@@ -309,6 +328,7 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
 
   function initAuth() {
     pendingSelect = readHashSelect();
+    pendingForm = readHashForm();
     if (DEMO) return;
     if (!CLIENT_ID || /여기에/.test(CLIENT_ID)) {
       showLoginMsg("아직 구글 클라이언트 ID가 설정되지 않았습니다. 저장소의 config.js에 GOOGLE_CLIENT_ID를 입력해 주세요. (README 2단계)");
@@ -329,6 +349,7 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
       if (!expected || st.n !== expected) { showLoginMsg("로그인 확인에 실패했습니다. 다시 로그인해 주세요."); return; }
       saveToken(q.access_token, +q.expires_in || 3600);
       if (st.r) pendingSelect = st.r;
+      if (st.f) pendingForm = st.f;
       load();
       return;
     }
@@ -350,7 +371,7 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
       response_type: "token",
       scope: SCOPES,
       include_granted_scopes: "true",
-      state: JSON.stringify({ n: nonce, r: pendingSelect || "" })
+      state: JSON.stringify({ n: nonce, r: pendingSelect || "", f: pendingForm || "" })
     };
     var hint = null;
     try { hint = localStorage.getItem("vfcq:hint"); } catch (e) {}
@@ -374,8 +395,8 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
   });
 
   // ---------- API ----------
-  function api(path) {
-    return fetch(API + encodeURIComponent(FORM_ID) + path, { headers: { Authorization: "Bearer " + token } })
+  function api(formId, path) {
+    return fetch(API + encodeURIComponent(formId) + path, { headers: { Authorization: "Bearer " + token } })
       .then(function (r) {
         if (r.status === 401) { var e = new Error("expired"); e.code = 401; throw e; }
         if (r.status === 403) { var f = new Error("forbidden"); f.code = 403; throw f; }
@@ -384,10 +405,10 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
         return r.json();
       });
   }
-  function fetchAllResponses() {
+  function fetchAllResponses(formId) {
     var out = [];
     function page(tok) {
-      return api("/responses?pageSize=5000" + (tok ? "&pageToken=" + encodeURIComponent(tok) : "")).then(function (j) {
+      return api(formId, "/responses?pageSize=5000" + (tok ? "&pageToken=" + encodeURIComponent(tok) : "")).then(function (j) {
         out = out.concat(j.responses || []);
         return j.nextPageToken ? page(j.nextPageToken) : out;
       });
@@ -397,20 +418,34 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
 
   function load() {
     $("btnReload").disabled = true;
-    var p = DEMO ? Promise.resolve(demoData()) : Promise.all([api(""), fetchAllResponses()]);
-    p.then(function (res) {
-      buildQuestions(res[0]);
-      buildRows(res[1]);
-      $("formTitle").textContent = (res[0].info && (res[0].info.title || res[0].info.documentTitle)) || "견적 문의";
-      $("btnForm").href = res[0].responderUri || ("https://docs.google.com/forms/d/" + FORM_ID + "/viewform");
+    var jobs = FORMS.map(function (f) {
+      var p = DEMO ? Promise.resolve(demoData(f.key)) : Promise.all([api(f.id, ""), fetchAllResponses(f.id)]);
+      return p.then(function (res) { return { f: f, form: res[0], responses: res[1] }; }, function (e) { return { f: f, error: e }; });
+    });
+    Promise.all(jobs).then(function (results) {
+      var ok = results.filter(function (x) { return !x.error; });
+      if (!ok.length) throw results[0].error;
+      var all = [];
+      results.forEach(function (x) {
+        if (x.error) { formState[x.f.key] = { title: x.f.label, questions: [], error: x.error }; return; }
+        var qs = buildQuestions(x.form);
+        formState[x.f.key] = {
+          title: (x.form.info && (x.form.info.title || x.form.info.documentTitle)) || x.f.label,
+          responderUri: x.form.responderUri || ("https://docs.google.com/forms/d/" + x.f.id + "/viewform"),
+          questions: qs
+        };
+        all = all.concat(buildRows(x.responses, qs, x.f.key));
+      });
+      rows = all;
       $("loadedAt").textContent = "마지막 불러온 시각 " + fmtDT(new Date().toISOString()) + (DEMO ? " · 예시 데이터" : "");
       $("viewLogin").hidden = true; $("viewDash").hidden = false; $("btnLogout").hidden = DEMO;
       $("who").textContent = DEMO ? "예시 화면" : "";
-      if (pendingSelect && rows.some(function (r) { return r.id === pendingSelect; })) {
-        selected = pendingSelect;
-        $("main").classList.add("has-sel");
+      if (pendingForm && formState[pendingForm]) tab = pendingForm;
+      if (pendingSelect) {
+        var hit = rows.filter(function (r) { return r.id === pendingSelect; })[0];
+        if (hit) { tab = hit.form; selected = hit.id; $("main").classList.add("has-sel"); }
       }
-      pendingSelect = null;
+      pendingSelect = null; pendingForm = null;
       if (!DEMO && location.hash) history.replaceState(null, "", ADMIN_URL);
       render();
       if (!DEMO) initNotify();
@@ -424,7 +459,7 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
         showLoginMsg("이 계정에는 폼 응답을 볼 권한이 없거나, 구글 클라우드에서 Google Forms API가 켜져 있지 않습니다. 폼을 만든 계정(또는 공동 편집자)으로 로그인했는지 확인해 주세요.");
       } else if (e.code === 404) {
         $("viewDash").hidden = true; $("viewLogin").hidden = false;
-        showLoginMsg("폼을 찾지 못했습니다. config.js의 FORM_ID를 확인해 주세요.");
+        showLoginMsg("폼을 찾지 못했습니다. config.js의 폼 ID를 확인해 주세요.");
       } else {
         showLoginMsg("불러오는 중 문제가 생겼습니다: " + e.message);
       }
@@ -433,26 +468,27 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
 
   // ---------- 데이터 가공 ----------
   function buildQuestions(form) {
-    questions = [];
+    var qs = [];
     (form.items || []).forEach(function (it) {
       if (it.questionItem && it.questionItem.question) {
-        questions.push({ id: it.questionItem.question.questionId, title: it.title || "" });
+        qs.push({ id: it.questionItem.question.questionId, title: it.title || "" });
       } else if (it.questionGroupItem && it.questionGroupItem.questions) {
         it.questionGroupItem.questions.forEach(function (q) {
           var t = (it.title || "") + (q.rowQuestion ? " - " + q.rowQuestion.title : "");
-          questions.push({ id: q.questionId, title: t });
+          qs.push({ id: q.questionId, title: t });
         });
       }
     });
-    // 핵심 항목 매핑
-    questions.forEach(function (q) {
+    // 핵심 항목 매핑 (폼 문구가 조금 바뀌어도 키워드로 찾음)
+    qs.forEach(function (q) {
       for (var i = 0; i < KEYS.length; i++) {
         var key = KEYS[i][0];
-        if (!questions.some(function (o) { return o.key === key; }) && KEYS[i][1].test(q.title)) {
+        if (!qs.some(function (o) { return o.key === key; }) && KEYS[i][1].test(q.title)) {
           q.key = key; break;
         }
       }
     });
+    return qs;
   }
   function answerText(a) {
     if (!a) return "";
@@ -460,26 +496,30 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
     if (a.fileUploadAnswers) return (a.fileUploadAnswers.answers || []).map(function (x) { return x.fileName; }).join(", ");
     return "";
   }
-  function buildRows(responses) {
-    rows = (responses || []).map(function (r) {
-      var row = { id: r.responseId, at: r.lastSubmittedTime || r.createTime, qa: [], f: {}, respondentEmail: r.respondentEmail || "" };
-      questions.forEach(function (q) {
+  function buildRows(responses, qs, formKey) {
+    return (responses || []).map(function (r) {
+      var row = { id: r.responseId, form: formKey, at: r.lastSubmittedTime || r.createTime, qa: [], f: {}, respondentEmail: r.respondentEmail || "" };
+      qs.forEach(function (q) {
         var v = answerText((r.answers || {})[q.id]);
         row.qa.push({ title: q.title, value: v, key: q.key });
         if (q.key) row.f[q.key] = v;
       });
       row.eventDate = parseEventDate(row.f.date);
+      row.title = row.f.org || ((row.f.name || "") + (row.f.role ? " (" + shortRole(row.f.role) + ")" : "")) || "(이름 없음)";
       row.search = row.qa.map(function (x) { return x.value; }).join(" ").toLowerCase();
       return row;
     });
   }
+  function shortRole(s) { return String(s).split("/")[0].replace(/\(.*?\)/g, "").trim(); }
+  function tabRows() { return rows.filter(function (r) { return r.form === tab; }); }
+  function eventWord() { var f = cur(); return (f && f.eventWord) || "행사"; }
 
   // ---------- 화면 ----------
   function filtered() {
     var q = $("q").value.trim().toLowerCase();
     var st = $("fStatus").value;
     var hidePast = $("fHidePast").checked;
-    var list = rows.filter(function (r) {
+    var list = tabRows().filter(function (r) {
       if (q && r.search.indexOf(q) === -1) return false;
       if (st && meta(r.id).status !== st) return false;
       if (hidePast && r.eventDate && dday(r.eventDate) < 0) return false;
@@ -497,17 +537,41 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
     return list;
   }
 
+  function renderTabs() {
+    var box = $("tabs"); box.textContent = "";
+    FORMS.forEach(function (f) {
+      var rs = rows.filter(function (r) { return r.form === f.key; });
+      var nNew = rs.filter(function (r) { return meta(r.id).status === "new"; }).length;
+      var b = el("button", { type: "button", class: "tab", role: "tab", "aria-selected": String(f.key === tab), onclick: function () {
+        if (tab === f.key) return;
+        tab = f.key; selected = null;
+        try { localStorage.setItem("vfcq:tab", tab); } catch (e) {}
+        render();
+      } }, [f.label, el("span", { class: "cnt" + (nNew ? " new" : ""), text: nNew ? "새 " + nNew : String(rs.length) })]);
+      box.appendChild(b);
+    });
+    var st = formState[tab] || {};
+    $("formTitle").textContent = st.title || cur().label;
+    $("btnForm").href = st.responderUri || ("https://docs.google.com/forms/d/" + cur().id + "/viewform");
+    var w = $("formWarn");
+    if (st.error) { w.textContent = "이 섹션의 응답을 불러오지 못했습니다 (" + (st.error.code === 403 ? "폼 접근 권한 없음" : st.error.code === 404 ? "폼을 찾을 수 없음" : st.error.message) + "). 폼 소유 계정으로 로그인했는지 확인해 주세요."; w.hidden = false; }
+    else w.hidden = true;
+    $("sUpcomingLabel").textContent = "다가오는 " + eventWord();
+  }
+
   function render() {
-    // 통계
-    $("sTotal").textContent = rows.length;
-    $("sNew").textContent = rows.filter(function (r) { return meta(r.id).status === "new"; }).length;
-    $("sUpcoming").textContent = rows.filter(function (r) { return r.eventDate && dday(r.eventDate) >= 0 && meta(r.id).status !== "hold"; }).length;
-    $("sDone").textContent = rows.filter(function (r) { return meta(r.id).status === "done"; }).length;
+    renderTabs();
+    var trs = tabRows();
+    // 통계 (현재 섹션)
+    $("sTotal").textContent = trs.length;
+    $("sNew").textContent = trs.filter(function (r) { return meta(r.id).status === "new"; }).length;
+    $("sUpcoming").textContent = trs.filter(function (r) { return r.eventDate && dday(r.eventDate) >= 0 && meta(r.id).status !== "hold"; }).length;
+    $("sDone").textContent = trs.filter(function (r) { return meta(r.id).status === "done"; }).length;
 
     var list = $("list");
     list.textContent = "";
     var items = filtered();
-    if (!rows.length) {
+    if (!trs.length) {
       list.appendChild(el("div", { class: "empty", text: "아직 들어온 문의가 없습니다." }));
     } else if (!items.length) {
       list.appendChild(el("div", { class: "empty", text: "조건에 맞는 문의가 없습니다." }));
@@ -517,12 +581,12 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
       var n = dday(r.eventDate);
       var btn = el("button", { type: "button", class: "item" + (selected === r.id ? " on" : ""), onclick: function () { select(r.id); } }, [
         el("div", { class: "item-top" }, [
-          el("div", { class: "item-org", text: r.f.org || "(기업명 없음)" }),
+          el("div", { class: "item-org", text: r.title }),
           n === null ? null : el("div", { class: "dday" + (n < 0 ? " past" : ""), text: ddayText(n) })
         ]),
         el("div", { class: "item-meta" }, [
           el("span", { text: (r.f.name || "") + (r.f.phone ? " · " + r.f.phone : "") }),
-          el("span", { text: "행사 " + (r.eventDate ? fmtDate(r.eventDate) : (r.f.date || "-")) })
+          el("span", { text: eventWord() + " " + (r.eventDate ? fmtDate(r.eventDate) : (r.f.date || "-")) })
         ]),
         el("div", { class: "item-bot" }, [
           el("span", { class: "pill " + st.cls, text: st.label }),
@@ -545,7 +609,7 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
   function renderDetail() {
     var box = $("detail");
     box.textContent = "";
-    var r = rows.filter(function (x) { return x.id === selected; })[0];
+    var r = tabRows().filter(function (x) { return x.id === selected; })[0];
     if (!r) {
       $("main").classList.remove("has-sel");
       box.appendChild(el("div", { class: "empty", text: "목록에서 문의를 선택하세요." }));
@@ -557,13 +621,13 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
     box.appendChild(el("button", { type: "button", class: "btn back", onclick: function () { select(null); } }, ["← 목록으로"]));
     box.appendChild(el("div", { class: "d-head" }, [
       el("div", null, [
-        el("h2", { class: "kr-h", text: r.f.org || "(기업명 없음)" }),
+        el("h2", { class: "kr-h", text: r.title }),
         el("div", { class: "when", text: "접수 " + fmtDT(r.at) })
       ]),
       n === null ? null : el("div", { class: "dday" + (n < 0 ? " past" : ""), style: "font-size:30px", text: ddayText(n) })
     ]));
 
-    var subject = "[비전필름크루] " + (r.f.org || "") + " 중계 견적 안내";
+    var subject = r.form === "wedding" ? "[비전필름크루] 시네마틱 웨딩 중계 견적 안내" : "[비전필름크루] " + (r.f.org || "") + " 중계 견적 안내";
     box.appendChild(el("div", { class: "d-actions" }, [
       r.f.phone ? el("a", { class: "btn btn-or", href: telHref(r.f.phone) }, ["전화하기"]) : null,
       r.f.phone ? el("a", { class: "btn", href: "sms:" + String(r.f.phone).replace(/[^\d+]/g, "") }, ["문자"]) : null,
@@ -606,7 +670,8 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
 
   // ---------- CSV ----------
   $("btnCsv").addEventListener("click", function () {
-    var head = ["접수 시각", "상태", "메모"].concat(questions.map(function (q) { return q.title; }));
+    var qs = (formState[tab] && formState[tab].questions) || [];
+    var head = ["접수 시각", "상태", "메모"].concat(qs.map(function (q) { return q.title; }));
     var lines = [head].concat(filtered().map(function (r) {
       var m = meta(r.id);
       return [fmtDT(r.at), (STATUS[m.status] || STATUS.new).label, m.memo || ""].concat(r.qa.map(function (x) { return x.value; }));
@@ -619,26 +684,32 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
       }).join(",");
     }).join("\r\n");
     var blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
-    var a = el("a", { href: URL.createObjectURL(blob), download: "견적문의_" + new Date().toISOString().slice(0, 10) + ".csv" });
+    var a = el("a", { href: URL.createObjectURL(blob), download: "견적문의_" + cur().label.replace(/\s+/g, "") + "_" + new Date().toISOString().slice(0, 10) + ".csv" });
     document.body.appendChild(a); a.click(); a.remove();
   });
 
   // ---------- 예시 데이터 (?demo) ----------
-  function demoData() {
-    var qs = ["기업 및 단체명", "담당자 성함", "담당자 연락처", "담당자 이메일", "포럼 및 발표회 행사 일시", "포럼 및 발표회 행사 시간", "포럼 및 발표회 행사 장소 (주소)", "중계 옵션", "중계 현장 Lan Port(인터넷 랜선 포트) 유무", "포럼 및 발표회에 관한 행사 내용에 대해 간략한 설명 부탁드립니다", "기타 문의 사항"];
-    var form = { info: { title: "기업 포럼 및 발표회 중계 견적 문의 (예시)" }, items: qs.map(function (t, i) { return { title: t, questionItem: { question: { questionId: "q" + i } } }; }) };
+  function demoData(key) {
     function d(off) { var x = new Date(); x.setDate(x.getDate() + off); return x.getFullYear() + "-" + pad(x.getMonth() + 1) + "-" + pad(x.getDate()); }
     function ago(h) { return new Date(Date.now() - h * 3600000).toISOString(); }
-    function resp(id, at, vals) {
-      var a = {}; vals.forEach(function (v, i) { if (v) a["q" + i] = { textAnswers: { answers: [{ value: v }] } }; });
-      return { responseId: id, lastSubmittedTime: at, answers: a };
+    function make(title, qs, rowsIn) {
+      var form = { info: { title: title }, items: qs.map(function (t, i) { return { title: t, questionItem: { question: { questionId: "q" + i } } }; }) };
+      var res = rowsIn.map(function (x) {
+        var a = {}; x[2].forEach(function (v, i) { if (v) a["q" + i] = { textAnswers: { answers: [{ value: v }] } }; });
+        return { responseId: x[0], lastSubmittedTime: x[1], answers: a };
+      });
+      return [form, res];
     }
-    var res = [
-      resp("demo1", ago(3), ["예시전자 주식회사", "홍길동", "010-0000-0001", "example1@example.com", d(12), "오후 2시 ~ 오후 5시", "서울 강남구 (예시 주소)", "프리미엄 중계 스트림 (2 Cam)", "중계 현장에 인터넷 포트가 준비되어 있습니다.", "신제품 발표회 유튜브 생중계 (예시 데이터)", ""]),
-      resp("demo2", ago(30), ["예시시청 문화관광과", "김예시", "010-0000-0002", "example2@example.com", d(25), "오전 10시 ~ 오후 12시", "경기도 (예시 주소)", "기본 중계 스트림 (1 Cam)", "잘 모르겠습니다.", "정책 토론회 중계 (예시 데이터)", "현장 답사 가능 여부 문의"]),
-      resp("demo3", ago(80), ["예시학회", "이샘플", "010-0000-0003", "example3@example.com", d(-4), "오후 1시 ~ 오후 6시", "서울 (예시 주소)", "기본 중계 스트림 (2 Cam, 추가 견적)", "중계 현장에 인터넷 포트가 준비되어 있지 않습니다 (모바일 데이터 중계 진행).", "추계 학술대회 세션 중계 (예시 데이터)", ""])
-    ];
-    return [form, res];
+    if (key === "wedding") {
+      return make("시네마틱 온라인 웨딩 방송 중계 문의 (예시)",
+        ["신청자 구분", "신청자 성함", "신청자 연락처", "신청자 이메일", "예식 일시", "얘식 장소 (웨딩홀명 및 상세 주소 / 홀 이름)", "중계 옵션", "예식장 내 Lan Port (유선 인터넷 랜선 포트) 유무", "예식 식순 및 특별 연출에 대해 간략한 설명 부탁드립니다", "기타 문의 사항"],
+        [["wdemo1", ago(5), ["예비 신부", "박예시", "010-0000-0011", "wedding1@example.com", d(40), "예시웨딩홀 3층 그랜드홀 (예시)", "프리미엄 웨딩 스트림 (2 Cam)", "잘 모르겠습니다. (웨딩홀 확인 필요)", "주례 없음, 축가 2곡, 플라워 샤워 (예시 데이터)", ""]],
+         ["wdemo2", ago(50), ["혼주 (가족)", "최예시", "010-0000-0012", "wedding2@example.com", d(18), "예시컨벤션 (예시)", "기본 웨딩 스트림 (2 Cam)", "예식장 내에 유선 인터넷 포트가 준비되어 있습니다.", "해외 가족 시청 예정 (예시 데이터)", "녹화본 전달 시기 문의"]]]);
+    }
+    return make("기업 포럼 및 발표회 중계 견적 문의 (예시)",
+      ["기업 및 단체명", "담당자 성함", "담당자 연락처", "담당자 이메일", "포럼 및 발표회 행사 일시", "포럼 및 발표회 행사 시간", "포럼 및 발표회 행사 장소 (주소)", "중계 옵션", "중계 현장 Lan Port(인터넷 랜선 포트) 유무", "포럼 및 발표회에 관한 행사 내용에 대해 간략한 설명 부탁드립니다", "기타 문의 사항"],
+      [["demo1", ago(3), ["예시전자 주식회사", "홍길동", "010-0000-0001", "example1@example.com", d(12), "오후 2시 ~ 오후 5시", "서울 강남구 (예시 주소)", "프리미엄 중계 스트림 (2 Cam)", "중계 현장에 인터넷 포트가 준비되어 있습니다.", "신제품 발표회 유튜브 생중계 (예시 데이터)", ""]],
+       ["demo2", ago(30), ["예시시청 문화관광과", "김예시", "010-0000-0002", "example2@example.com", d(25), "오전 10시 ~ 오후 12시", "경기도 (예시 주소)", "기본 중계 스트림 (1 Cam)", "잘 모르겠습니다.", "정책 토론회 중계 (예시 데이터)", "현장 답사 가능 여부 문의"]]]);
   }
 
   // ---------- 푸시 알림 ----------
@@ -791,6 +862,7 @@ dl.qa dd a{color:#fff;text-decoration:underline;text-decoration-color:var(--or);
   window.addEventListener("hashchange", function () {
     var r = readHashSelect();
     if (r && rows.length) {
+      pendingForm = readHashForm();
       history.replaceState(null, "", ADMIN_URL);
       if (token) { pendingSelect = r; load(); }
     }
