@@ -116,7 +116,7 @@ a{color:inherit;text-decoration:none}
 .screen-cap{display:flex;justify-content:space-between;gap:10px;margin-top:10px;font-size:13px;color:var(--mute)}
 
 /* 랜딩 선택 카드 */
-.choices{margin-top:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.choices{margin-top:40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .choice{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:420px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#1b1b1b;transition:border-color .25s,transform .25s}
 .choice:hover{border-color:var(--or);transform:translateY(-3px)}
 .choice img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform 1s}
@@ -124,7 +124,7 @@ a{color:inherit;text-decoration:none}
 .choice::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(0deg,rgba(20,20,20,.96) 0%,rgba(20,20,20,.75) 45%,rgba(20,20,20,.15) 100%)}
 .choice .in{position:relative;z-index:2;padding:26px}
 .choice .k{font-size:12px;font-weight:600;letter-spacing:.18em;color:var(--or)}
-.choice h2{margin-top:8px;font-size:clamp(26px,3.6vw,32px);color:#fff}
+.choice h2{margin-top:8px;font-size:clamp(24px,2.6vw,28px);color:#fff}
 .choice p{margin-top:8px;font-size:14.5px;color:#cfcecb;line-height:1.65}
 .choice .go{margin-top:18px;display:inline-flex;align-items:center;gap:8px;color:#fff;font-weight:600;font-size:15px}
 .choice .go::after{content:"→";color:var(--or);transition:transform .2s}
@@ -151,3 +151,13 @@ a{color:inherit;text-decoration:none}
 .cmp .tag{position:absolute;bottom:5%;padding:6px 14px;border-radius:999px;background:rgba(20,20,20,.78);color:#fff;font-size:clamp(10px,1.7vw,14px);font-weight:700;pointer-events:none;white-space:nowrap}
 .cmp .tag.l{left:3%}.cmp .tag.r{right:3%;background:var(--or)}
 .cmp input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;-webkit-appearance:none;appearance:none}
+
+/* duo figures */
+.duo{margin-top:36px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.duo figure{margin:0}
+.duo .fig{margin-top:0;aspect-ratio:16/9}
+.duo .fig img{height:100%;object-fit:cover}
+.duo figcaption{margin-top:10px;font-size:14px;color:var(--mute)}
+.duo figcaption b{color:var(--or);margin-right:6px}
+@media (max-width:900px){.choices{grid-template-columns:1fr}.choice{min-height:340px}}
+@media (max-width:640px){.duo{grid-template-columns:1fr}}
