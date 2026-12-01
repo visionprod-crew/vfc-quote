@@ -6,6 +6,6 @@
   for (var i=0;i<names.length;i++){
     var r=await fetch(names[i]); out.push({name:names[i], type:r.headers.get('content-type')||'image/jpeg', buf:await r.arrayBuffer()});
   }
-  parent.postMessage({vfcRelay:true, files:out}, '*', out.map(function(o){return o.buf}));
+  var t=window.opener||parent; t.postMessage({vfcRelay:true, files:out}, '*', out.map(function(o){return o.buf})); if(window.opener) setTimeout(function(){window.close()},500);
 })();
 </script>
