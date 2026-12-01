@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>relay</title>
+<script>
+(async function(){
+  var names=(new URLSearchParams(location.search).get('f')||'').split(',').filter(Boolean);
+  var out=[];
+  for (var i=0;i<names.length;i++){
+    var r=await fetch(names[i]); out.push({name:names[i], type:r.headers.get('content-type')||'image/jpeg', buf:await r.arrayBuffer()});
+  }
+  parent.postMessage({vfcRelay:true, files:out}, '*', out.map(function(o){return o.buf}));
+})();
+</script>
